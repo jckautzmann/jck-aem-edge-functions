@@ -57,6 +57,38 @@ The edge function:
 | Crypto / `URL` | Polyfills | Native Web Crypto and `URL` |
 | Caching | Handled in the worker | Explicit: the outer CDN cache sits in front of the function |
 
+## How caching works
+
+```
+Browser → AEM CDN (caches public pages) → Edge Function (no cache of its own) → Edge Delivery origin (caches)
+```
+
+The edge function sits between a caching CDN and the origin. It decides access on **every** request the CDN does not answer itself, so which responses the CDN may store is what makes CUG safe.
+
+| Layer | Public pages | Protected pages (`x-aem-cug-required: true`) | `/auth/*`, login and `/403` redirects |
+|---|---|---|---|
+| AEM CDN (outer) | Cached, following the origin's `Cache-Control` / `Surrogate-Control` / `Surrogate-Key` | **Never stored**: `Cache-Control: private, no-store`, `Surrogate-Control` and `Surrogate-Key` removed | **Never stored**: `private, no-store` |
+| Edge Function fetch cache (inner) | Not used: the origin is fetched with `CacheOverride("pass")` | Not used | Not applicable |
+| Edge Delivery origin | Caches HTML (shared by all visitors, includes the `x-aem-cug-*` headers) | Same | Not applicable |
+
+Why this is safe:
+
+- The origin response is the same for every visitor, because the function forwards no cookies or credentials to the origin. Authentication is decided by the function after the fetch, not by the origin.
+- Protected responses are marked `private, no-store` and lose `Surrogate-Control` / `Surrogate-Key`, which the CDN would otherwise honour. Visitor-specific responses therefore never enter a shared cache.
+- The function does not cache the origin response itself, because Edge Delivery push invalidation only purges the AEM CDN, not the function's fetch cache. The function sends `x-push-invalidation: enabled` so the origin invalidates the CDN copies of public pages.
+- `x-aem-cug-*` headers are stripped from every response, so they are never cached or exposed.
+
+What this means in practice:
+
+- Public pages are served from the CDN cache, and Edge Delivery push invalidation keeps them fresh.
+- Every request for a protected page reaches the function and the origin. The origin's own cache makes the fetch cheap, but there is no CDN cache for those paths. This cost is inherent: a shared cache cannot validate a session or a group.
+- A page that was public and is later protected in the `closed-user-groups` sheet can stay public in the CDN cache until it expires (`max-age=7200`) or is invalidated. Purge it with the [CDN cache purge API](https://experienceleague.adobe.com/en/docs/experience-manager-cloud-service/content/implementing/content-delivery/cdn-cache-purge) when protecting an existing page.
+- The reverse (protected to public) takes effect immediately, since protected pages were never cached.
+
+Reading `x-cache` when testing: the entries are one per hop and the last one is closest to the browser. The first entries come from the `aem.live` origin, because the function passes its `x-cache` headers through. A protected page should show `MISS` with 0 hits on the last two (Adobe CDN) entries, while a public page ends in `HIT` with a rising `age`.
+
+Verified on `jck-ew1.testaemcloud.com`: signed-in protected responses were `private, no-store` with 0 CDN hits, and an anonymous request right afterwards still redirected to IMS. Not yet tested end to end: that publishing a change to a public page invalidates the CDN copy through the function (push invalidation).
+
 ## Phase 1: Human prerequisites
 
 | # | Task | Owner |
