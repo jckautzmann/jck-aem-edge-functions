@@ -87,7 +87,7 @@ What this means in practice:
 
 Reading `x-cache` when testing: the entries are one per hop and the last one is closest to the browser. The first entries come from the `aem.live` origin, because the function passes its `x-cache` headers through. A protected page should show `MISS` with 0 hits on the last two (Adobe CDN) entries, while a public page ends in `HIT` with a rising `age`.
 
-Verified on `jck-ew1.testaemcloud.com`: signed-in protected responses were `private, no-store` with 0 CDN hits, and an anonymous request right afterwards still redirected to IMS. Not yet tested end to end: that publishing a change to a public page invalidates the CDN copy through the function (push invalidation).
+Verified on `jck-ew1.testaemcloud.com`: signed-in protected responses were `private, no-store` with 0 CDN hits, an anonymous request right afterwards still redirected to IMS, and publishing a change to a public page refreshed the CDN copy through the function (push invalidation).
 
 ## Phase 1: Human prerequisites
 
