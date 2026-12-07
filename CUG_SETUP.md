@@ -6,7 +6,13 @@ Plan to implement [Closed User Groups (CUG)](https://www.aem.live/developer/clos
 
 - Phase 1 (prerequisites): done. IMS client ID `aem-sites-fastly-cug`, secrets added, no origin auth token needed.
 - Phase 2 (code changes): implemented, unit tests pass, local `serve` smoke-tested.
-- Phases 3 to 5: pending (content, deploy, verification).
+- Phases 3 to 5: done and verified on https://jck-ew1.testaemcloud.com (2026-12-07):
+  - anonymous access to `/members/`, `/members/adobe` and `/members/gmail` redirects to IMS (`private, no-store`);
+  - sign-in works, so the CDN forwards the `Cookie` header to the function;
+  - protected responses are not cached by the CDN, and an anonymous request after a signed-in one still redirects to IMS;
+  - the origin returns the `x-aem-cug-*` headers without BYO headers, and none reach the browser;
+  - the header shows the signed-in email, and sign-out clears the cookie and protects the page again;
+  - an `@gmail.com` account is allowed on `/members/gmail` and sent to `/403` on `/members/adobe`.
 
 ## Architecture
 
@@ -130,7 +136,7 @@ Steps 2.3–2.6 are independent. 2.7 depends on them; 2.12 follows the module st
 
 ## Risks
 
-- The Adobe CDN might not forward `Cookie` to the function (checked in 5.1).
+- ~~The Adobe CDN might not forward `Cookie` to the function.~~ Verified: it does.
 - A protected response without `private, no-store` could be served to other users from the CDN cache. Tests cover this.
 - Cached public pages stay public until they expire or are purged after a CUG sheet change.
 - Media bypasses auth, as in the reference, so protected media is not secured.
