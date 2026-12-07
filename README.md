@@ -2,12 +2,11 @@
 
 ## Introduction
 
-This boilerplate serves as an example of what is possible to achieve with AEM Edge Functions. The repository contains a simple server that exposes multiple endpoints and makes usage of:
+This repository implements **Closed User Groups (CUG)** for an AEM Edge Delivery site served through the Adobe-managed CDN. The edge function proxies every request to the Edge Delivery origin, enforces the `x-aem-cug-*` rules authored in the `closed-user-groups` sheet, and signs users in with Adobe IMS. See [Closed User Groups (CUG)](#closed-user-groups-cug). It also demonstrates:
 
 - Edge Functions service provisioning
 - Configurations usage (ConfigStore)
 - Secrets usage (SecretStore)
-- KV store usage (KVStore)
 - Logging
 - Log Tailing
 
@@ -63,6 +62,10 @@ version: "1"
 data:
   functions:
     - name: my-edge-function
+  # Uncomment to enable configs
+  # configs:
+  #   - key: LOG_LEVEL
+  #     value: debug
   # Uncomment to enable secrets
   # secrets:
   #   - key: API_TOKEN
@@ -84,43 +87,72 @@ Additionally, you will need to define routing rules in your CDN configuration fi
 kind: 'CDN'
 version: '1'
 data:
-  requestTransformations:
-    rules:
-      # The /weather response depends on the caller's IP-based geolocation. Fold the
-      # client IP into the cache key (as an `ip` query parameter) so the response can be
-      # cached per client instead of opting out of caching with skipCache.
-      - name: add-client-ip-to-weather
-        when: { reqProperty: path, equals: "/weather" }
-        actions:
-          - type: set
-            queryParam: ip
-            value: { reqProperty: clientIp }
   originSelectors:
     rules:
-      - name: route-weather-to-edge-function
-        when: { reqProperty: path, equals: "/weather" }
-        action:
-          type: selectAemOrigin
-          originName: edgefunction-my-edge-function
-      - name: route-hello-world-to-edge-function
-        when: { reqProperty: path, equals: "/hello-world" }
+      - name: route-all-to-edge-function
+        when: { reqProperty: path, like: "*" }
         action:
           type: selectAemOrigin
           originName: edgefunction-my-edge-function
 ```
 
-> **Caching:** These routes intentionally do **not** set `skipCache: true`. `skipCache` forces every request through uncached traversal, so for cases like these it is usually better to keep caching enabled and vary the cache key when a response depends on the request. `/hello-world` is static and cached directly; `/weather` is made cacheable by keying the CDN cache on the client IP (the request transformation above) so each client is served a cached response for the duration of its `Cache-Control: max-age`. See [Caching](#caching).
-
 **Note**: If you already have a CDN configuration file, just add the origin selectors rules to your existing configuration
 
 The origin selector rule enables you to route your traffic to your edge functions under your own conditions (such as routing a specific domain or only under a certain path). See [official documentation](https://experienceleague.adobe.com/en/docs/experience-manager-cloud-service/content/implementing/content-delivery/cdn-configuring-traffic#origin-selectors) to learn more about Origin Selector.
 
-Once you have created your configuration, you will need to commit your changes to your Git Repository and trigger the configuration pipeline. Once the configuration pipeline succeeds, you should be able to access your edge function endpoints:
+Once you have created your configuration, you will need to commit your changes to your Git Repository and trigger the configuration pipeline. Once the configuration pipeline succeeds, your edge function serves the traffic of your domain (for debugging, it is also reachable at *edgefunction-pXXXXX-dYYYYY-my-edge-function.adobeaemcloud.com*).
 
-- *publish-pXXXXX-eYYYYY.adobeaemcloud.com/weather* or *example.com/weather*
-- *publish-pXXXXX-eYYYYY.adobeaemcloud.com/hello-world* or *example.com/hello-world*
+## Closed User Groups (CUG)
 
-where **pXXXXX-eYYYYY** is your environment coordinates.
+The edge function restricts access to pages of the Edge Delivery site according to the [closed user groups](https://www.aem.live/developer/closed-user-groups) authored in the `closed-user-groups` sheet. The full setup plan is in [CUG_SETUP.md](CUG_SETUP.md).
+
+```
+Browser → Adobe CDN → Edge Function → Edge Delivery origin (returns x-aem-cug-* headers)
+```
+
+For every request, the edge function:
+
+1. fetches the page from the Edge Delivery origin (`ORIGIN_HOST`), without forwarding cookies;
+2. reads `x-aem-cug-required` and `x-aem-cug-groups` from the origin response;
+3. serves the page, redirects an anonymous visitor to Adobe IMS, or redirects a visitor outside the groups to `/403`;
+4. removes every `x-aem-cug-*` header from the response.
+
+Groups are matched against the **email domain** of the signed-in user (`jane@adobe.com` belongs to `adobe.com`); access is granted when the domain matches at least one group in `x-aem-cug-groups`. The `x-aem-cug-login-path` header (the sheet's `cug-login-path` column) is **not supported** and is ignored.
+
+Authentication endpoints:
+
+| Route | Behaviour |
+|-------|-----------|
+| `/auth/login?redirect=<path>` | Starts the Adobe IMS OAuth 2.0 + PKCE login. Only same-origin paths are accepted as `redirect`. |
+| `/auth/callback` | OAuth redirect URI. Exchanges the code and sets the `auth_token` cookie (signed JWT, 1 hour, `HttpOnly; Secure; SameSite=Lax`). |
+| `/auth/logout` | Clears the cookie and redirects to the IMS logout. |
+| `/auth/me` | Returns `{ authenticated, email, name, groups }` as JSON, or 401. |
+
+Other behaviour inherited from the Akamai reference implementation: `/drafts/*` returns 404, RUM and media requests bypass authentication, and only `GET`, `HEAD` and `OPTIONS` (plus `POST` for RUM) are accepted. A forbidden visitor is redirected to `/403`, which must be a public page of the site.
+
+### Configuration
+
+Non-secret settings are `configs` in `config/edgeFunctions.yaml`:
+
+| Key | Value |
+|-----|-------|
+| `ORIGIN_HOST` | Edge Delivery origin host, e.g. `main--repo--org.aem.live` |
+| `OAUTH_CLIENT_ID` | Adobe IMS OAuth Web App client ID |
+| `OAUTH_REDIRECT_URI` | `https://<your domain>/auth/callback` (must be registered on the IMS client) |
+
+Optional overrides, defaulting to Adobe IMS: `OAUTH_SCOPE`, `OAUTH_AUTHORIZE_URL`, `OAUTH_TOKEN_URL`, `OAUTH_LOGOUT_URL`.
+
+Secrets are Cloud Manager **pipeline variables** of type *Secret* (step *deploy*), referenced from `edgeFunctions.yaml`: `OAUTH_CLIENT_SECRET` (IMS client secret) and `JWT_SECRET` (random string of at least 32 bytes, e.g. `openssl rand -base64 48`). Add them before running the configuration pipeline.
+
+### Caching
+
+Responses that depend on the visitor are never cacheable: protected pages are served with `Cache-Control: private, no-store` (the origin's `Surrogate-Control` and `Surrogate-Key` are removed), and all `/auth/*` responses and login/403 redirects are `private, no-store`. Public pages keep the origin's cache headers, so the CDN caches them. After changing the `closed-user-groups` sheet, previously cached public copies of a page stay public until they expire or are purged.
+
+The edge function fetches the origin with `CacheOverride("pass")`, so the CUG headers are always fresh.
+
+### Local run
+
+`aio aem edge-functions serve` uses the local config and secrets of `fastly.toml`. Public pages and `/auth/*` redirects work locally; a full IMS login does not, because `http://127.0.0.1:7676/auth/callback` is not a registered redirect URI.
 
 ## Build
 
@@ -337,20 +369,20 @@ Multiple surrogate keys are separated by spaces. These surrogate keys can be use
 
 #### Varying the CDN Cache Key
 
-By default the CDN caches a response under its URL, so the same URL returns the same cached content for every visitor. When a response depends on a request attribute — for example the `/weather` example varies by the caller's IP-based location — cache it *per that attribute* rather than disabling caching with `skipCache: true`. Fold the attribute into the URL with a CDN [request transformation](https://experienceleague.adobe.com/en/docs/experience-manager-cloud-service/content/implementing/content-delivery/cdn-configuring-traffic#request-transformations) so it becomes part of the cache key:
+By default the CDN caches a response under its URL, so the same URL returns the same cached content for every visitor. When a response depends on a request attribute — for example the caller's IP-based location — cache it *per that attribute* rather than disabling caching with `skipCache: true`. Fold the attribute into the URL with a CDN [request transformation](https://experienceleague.adobe.com/en/docs/experience-manager-cloud-service/content/implementing/content-delivery/cdn-configuring-traffic#request-transformations) so it becomes part of the cache key:
 
 ```yaml
 requestTransformations:
   rules:
-    - name: add-client-ip-to-weather
-      when: { reqProperty: path, equals: "/weather" }
+    - name: add-client-ip-to-path
+      when: { reqProperty: path, equals: "/geo-content" }
       actions:
         - type: set
           queryParam: ip
           value: { reqProperty: clientIp }
 ```
 
-The function reads the value from the query parameter (`new URL(req.url).searchParams.get("ip")`) instead of the `X-Forwarded-For` header. Each distinct client IP then gets its own cache entry, so repeat requests are served from the CDN cache for the response's `Cache-Control: max-age` — five minutes for the weather example — without re-invoking the Edge Function.
+The function reads the value from the query parameter (`new URL(req.url).searchParams.get("ip")`) instead of the `X-Forwarded-For` header. Each distinct client IP then gets its own cache entry, so repeat requests are served from the CDN cache for the response's `Cache-Control: max-age` without re-invoking the Edge Function. This does not apply to the CUG responses of this repository, which must never be cached (see [Closed User Groups](#closed-user-groups-cug)).
 
 ### Edge Function Fetch Cache (Inner)
 

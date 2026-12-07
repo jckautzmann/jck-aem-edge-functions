@@ -3,9 +3,18 @@ version: "1"
 data:
   functions:
     - name: my-edge-function
-  # Uncomment to enable secrets
-  # secrets:
-  #   - key: API_TOKEN
-  #     value: ${{ API_TOKEN_SECRET }}
+  configs:
+    - key: ORIGIN_HOST
+      value: "main--jck-ew1--jckautzmann.aem.live"
+    - key: OAUTH_CLIENT_ID
+      value: "aem-sites-fastly-cug"
+    - key: OAUTH_REDIRECT_URI
+      value: "https://jck-ew1.testaemcloud.com/auth/callback"
+  # Cloud Manager secret pipeline variables (type Secret, step deploy)
+  secrets:
+    - key: OAUTH_CLIENT_SECRET
+      value: ${{ OAUTH_CLIENT_SECRET }}
+    - key: JWT_SECRET
+      value: ${{ JWT_SECRET }}
   # Uncomment to enable a KV store
   # kvs: true
