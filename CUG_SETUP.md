@@ -60,21 +60,23 @@ The edge function:
 ## How caching works
 
 ```
-Browser → AEM CDN (caches public pages) → Edge Function (no cache of its own) → Edge Delivery origin (caches)
+Browser → AEM CDN (caches public responses only) → Edge Function (no cache of its own) → Edge Delivery origin (caches)
 ```
 
-The edge function sits between a caching CDN and the origin. It decides access on **every** request the CDN does not answer itself, so which responses the CDN may store is what makes CUG safe.
+The edge function sits between a caching CDN and the origin. It decides access on **every** request the CDN does not answer itself. The CDN decides per response whether to store it, based on the headers the **edge function** sets, so those headers are what make CUG safe.
 
 | Layer | Public pages | Protected pages (`x-aem-cug-required: true`) | `/auth/*`, login and `/403` redirects |
 |---|---|---|---|
-| AEM CDN (outer) | Cached, following the origin's `Cache-Control` / `Surrogate-Control` / `Surrogate-Key` | **Never stored**: `Cache-Control: private, no-store`, `Surrogate-Control` and `Surrogate-Key` removed | **Never stored**: `private, no-store` |
+| AEM CDN (outer) | Cached, following the origin's `Cache-Control` / `Surrogate-Control` / `Surrogate-Key`, which the function passes through | **Never stored**: the function sets `Cache-Control: private, no-store` and removes `Surrogate-Control` and `Surrogate-Key` | **Never stored**: the function sets `private, no-store` |
 | Edge Function fetch cache (inner) | Not used: the origin is fetched with `CacheOverride("pass")` | Not used | Not applicable |
 | Edge Delivery origin | Caches HTML (shared by all visitors, includes the `x-aem-cug-*` headers) | Same | Not applicable |
+
+Who sets what: the edge function (`privateResponse()` in `src/handler.js`) sets the headers on its own response to the CDN. For protected pages it rewrites the origin's response. For `/auth/*`, the IMS login redirect and the `/403` redirect it builds the response itself, so the origin is not involved. For public pages it leaves the origin's cache headers untouched.
 
 Why this is safe:
 
 - The origin response is the same for every visitor, because the function forwards no cookies or credentials to the origin. Authentication is decided by the function after the fetch, not by the origin.
-- Protected responses are marked `private, no-store` and lose `Surrogate-Control` / `Surrogate-Key`, which the CDN would otherwise honour. Visitor-specific responses therefore never enter a shared cache.
+- The function marks protected responses `private, no-store` and removes `Surrogate-Control` / `Surrogate-Key`, which the CDN would otherwise honour. Visitor-specific responses therefore never enter a shared cache.
 - The function does not cache the origin response itself, because Edge Delivery push invalidation only purges the AEM CDN, not the function's fetch cache. The function sends `x-push-invalidation: enabled` so the origin invalidates the CDN copies of public pages.
 - `x-aem-cug-*` headers are stripped from every response, so they are never cached or exposed.
 
