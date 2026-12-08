@@ -53,6 +53,12 @@ Requests are handled in this order (`src/handler.js`):
 - The function forwards no client cookies or credentials to the origin.
 - Media requests bypass authentication, so protected media is not secured.
 
+## Comparison with Edge OIDC
+
+The Edge OIDC implementation checks authentication at the CDN **before the cache lookup**, allowing authenticated requests to use the CDN cache. It is less flexible than this implementation: it supports authentication (whether a visitor is signed in), but not authorization based on groups.
+
+This CUG implementation supports both authentication and per-page group authorization through `x-aem-cug-required` and `x-aem-cug-groups`. The trade-off is that its checks run in the edge function **after the CDN cache lookup**, so protected responses must not be cached by that CDN.
+
 ## How caching works
 
 ```
@@ -113,6 +119,7 @@ Verified on `https://jck-ew1.testaemcloud.com` (2026-12-07):
 
 ## Known limits
 
+- [Edge Delivery delivery rate limits](https://www.aem.live/docs/limits) allow **200 requests per second from a single IP address to a specific `aem.live` or `aem.page` hostname**; excess requests receive HTTP 429. Each protected-page request fetches the origin with `CacheOverride("pass")`, so high protected traffic could encounter this limit even when Edge Delivery serves the content from its own cache. The public docs do not specify how requests from Adobe-managed Edge Functions are attributed to IP addresses or whether exceptions apply. Confirm the applicable limits and egress-IP aggregation with the Edge Delivery team before a high-traffic rollout; the docs note that limits can often be raised per customer.
 - A page that goes from public to protected can stay public in the CDN cache until it expires or is purged.
 - Media bypasses authentication, so protected media is not secured.
 - `x-aem-cug-login-path` is ignored.
