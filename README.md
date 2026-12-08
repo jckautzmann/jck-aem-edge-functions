@@ -104,7 +104,7 @@ Once you have created your configuration, you will need to commit your changes t
 
 ## Closed User Groups (CUG)
 
-The edge function restricts access to pages of the Edge Delivery site according to the [closed user groups](https://www.aem.live/developer/closed-user-groups) authored in the `closed-user-groups` sheet. The full setup plan is in [CUG_SETUP.md](CUG_SETUP.md).
+The edge function restricts access to pages of the Edge Delivery site according to the [closed user groups](https://www.aem.live/developer/closed-user-groups) authored in the `closed-user-groups` sheet. The full documentation is in [CUG_DESIGN.md](CUG_DESIGN.md) (how it works) and [CUG_SETUP.md](CUG_SETUP.md) (how to set it up).
 
 ```
 Browser → Adobe CDN → Edge Function → Edge Delivery origin (returns x-aem-cug-* headers)
@@ -128,7 +128,7 @@ Authentication endpoints:
 | `/auth/logout` | Clears the cookie and redirects to the IMS logout. |
 | `/auth/me` | Returns `{ authenticated, email, name, groups }` as JSON, or 401. |
 
-Other behaviour inherited from the Akamai reference implementation: `/drafts/*` returns 404, RUM and media requests bypass authentication, and only `GET`, `HEAD` and `OPTIONS` (plus `POST` for RUM) are accepted. A forbidden visitor is redirected to `/403`, which must be a public page of the site.
+Other behaviour: `/drafts/*` returns 404, RUM and media requests bypass authentication, and only `GET`, `HEAD` and `OPTIONS` (plus `POST` for RUM) are accepted. A forbidden visitor is redirected to `/403`, which must be a public page of the site.
 
 ### Configuration
 
