@@ -119,8 +119,9 @@ Verified on `https://jck-ew1.testaemcloud.com` (2026-12-07):
 
 ## Known limits
 
-- [Edge Delivery delivery rate limits](https://www.aem.live/docs/limits) allow **200 requests per second from a single IP address to a specific `aem.live` or `aem.page` hostname**; excess requests receive HTTP 429. Each protected-page request fetches the origin with `CacheOverride("pass")`, so high protected traffic could encounter this limit even when Edge Delivery serves the content from its own cache. The public docs do not specify how requests from Adobe-managed Edge Functions are attributed to IP addresses or whether exceptions apply. Confirm the applicable limits and egress-IP aggregation with the Edge Delivery team before a high-traffic rollout; the docs note that limits can often be raised per customer.
-- A page that goes from public to protected can stay public in the CDN cache until it expires or is purged.
+- **Public-to-protected transitions:** an already-cached public copy may remain accessible until it expires or is purged, even after the page is marked as protected in the sheet.
+- **Origin traffic:** protected responses are not cached by the AEM CDN, so every request invokes the edge function and fetches from the `aem.live` origin with `CacheOverride("pass")`. High traffic could encounter origin rate limits, even when Edge Delivery serves the content from its own cache.
+  - [Edge Delivery delivery rate limits](https://www.aem.live/docs/limits) allow **200 requests per second from a single IP address to a specific `aem.live` or `aem.page` hostname**; excess requests receive HTTP 429. The public docs do not specify how requests from Adobe-managed Edge Functions are attributed to IP addresses or whether exceptions apply. Confirm the applicable limits and egress-IP aggregation with the Edge Delivery team before a high-traffic rollout; the docs note that limits can often be raised per customer.
 - Media bypasses authentication, so protected media is not secured.
 - `x-aem-cug-login-path` is ignored.
 - Local `serve` cannot complete a real IMS login (the `127.0.0.1` redirect URI is not registered), so the full flow is only testable after deployment.
