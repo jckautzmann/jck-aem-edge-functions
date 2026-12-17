@@ -49,6 +49,15 @@ data:
       value: "aem-sites-fastly-cug"
     - key: OAUTH_REDIRECT_URI
       value: "https://jck-ew1.testaemcloud.com/auth/callback"
+    # Keep all IMS endpoints and client credentials in the same environment.
+    - key: OAUTH_AUTHORIZE_URL
+      value: "https://ims-na1.adobelogin.com/ims/authorize/v2"
+    - key: OAUTH_TOKEN_URL
+      value: "https://ims-na1.adobelogin.com/ims/token/v3"
+    - key: OAUTH_LOGOUT_URL
+      value: "https://ims-na1.adobelogin.com/ims/logout/v1"
+    - key: OAUTH_SCOPE
+      value: "openid,AdobeID,email,profile"
   secrets:
     - key: OAUTH_CLIENT_SECRET
       value: ${{ OAUTH_CLIENT_SECRET }}
@@ -64,6 +73,21 @@ data:
 | `OAUTH_SCOPE`, `OAUTH_AUTHORIZE_URL`, `OAUTH_TOKEN_URL`, `OAUTH_LOGOUT_URL` | config, optional | Override the Adobe IMS defaults |
 | `OAUTH_CLIENT_SECRET` | secret | IMS client secret |
 | `JWT_SECRET` | secret | Random key that signs sessions and the OAuth state |
+
+### Testing with IMS STAGE or PROD
+
+The sample uses IMS PROD by default. To test against IMS STAGE:
+
+1. Replace `OAUTH_AUTHORIZE_URL`, `OAUTH_TOKEN_URL` and `OAUTH_LOGOUT_URL` with the endpoints supplied for your IMS STAGE environment.
+2. Set `OAUTH_CLIENT_ID` and the Cloud Manager `OAUTH_CLIENT_SECRET` secret to the corresponding STAGE credentials.
+3. Ensure `OAUTH_REDIRECT_URI` is registered for that client and the requested scopes are supported.
+4. Deploy the configuration and test login, `/auth/me`, protected-page access and logout using a fresh browser session.
+
+Keep all three endpoints and the client credentials in the same IMS environment. To return to PROD, restore the PROD endpoints and matching credentials, then redeploy.
+
+For local testing, add the same endpoint settings and matching client ID to the local config store in `fastly.toml`, and supply the matching local client secret. Never commit real secrets.
+
+### CDN routing
 
 `config/cdn.yaml` sends all traffic to the edge function. Keep any existing rules and add:
 

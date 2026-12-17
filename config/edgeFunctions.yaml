@@ -10,6 +10,15 @@ data:
       value: "aem-sites-fastly-cug"
     - key: OAUTH_REDIRECT_URI
       value: "https://jck-ew1.testaemcloud.com/auth/callback"
+    # Keep all IMS endpoints and client credentials in the same environment.
+    - key: OAUTH_AUTHORIZE_URL
+      value: "https://ims-na1.adobelogin.com/ims/authorize/v2"
+    - key: OAUTH_TOKEN_URL
+      value: "https://ims-na1.adobelogin.com/ims/token/v3"
+    - key: OAUTH_LOGOUT_URL
+      value: "https://ims-na1.adobelogin.com/ims/logout/v1"
+    - key: OAUTH_SCOPE
+      value: "openid,AdobeID,email,profile"
   # Cloud Manager secret pipeline variables (type Secret, step deploy)
   secrets:
     - key: OAUTH_CLIENT_SECRET
