@@ -3,9 +3,27 @@ version: "1"
 data:
   functions:
     - name: my-edge-function
-  # Uncomment to enable secrets
-  # secrets:
-  #   - key: API_TOKEN
-  #     value: ${{ API_TOKEN_SECRET }}
+  configs:
+    - key: ORIGIN_HOST
+      value: "main--jck-ew1--jckautzmann.aem.live"
+    - key: OAUTH_CLIENT_ID
+      value: "aem-sites-fastly-cug"
+    - key: OAUTH_REDIRECT_URI
+      value: "https://jck-ew1.testaemcloud.com/auth/callback"
+    # Keep all IMS endpoints and client credentials in the same environment.
+    - key: OAUTH_AUTHORIZE_URL
+      value: "https://ims-na1.adobelogin.com/ims/authorize/v2"
+    - key: OAUTH_TOKEN_URL
+      value: "https://ims-na1.adobelogin.com/ims/token/v3"
+    - key: OAUTH_LOGOUT_URL
+      value: "https://ims-na1.adobelogin.com/ims/logout/v1"
+    - key: OAUTH_SCOPE
+      value: "openid,AdobeID,email,profile"
+  # Cloud Manager secret pipeline variables (type Secret, step deploy)
+  secrets:
+    - key: OAUTH_CLIENT_SECRET
+      value: ${{ OAUTH_CLIENT_SECRET }}
+    - key: JWT_SECRET
+      value: ${{ JWT_SECRET }}
   # Uncomment to enable a KV store
   # kvs: true

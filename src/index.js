@@ -12,31 +12,28 @@ governing permissions and limitations under the License.
 
 /// <reference types="@fastly/js-compute" />
 
+import { CacheOverride } from "fastly:cache-override";
 import * as response from './lib/response.js';
 import { log } from './lib/log.js';
-import { weatherHandler } from "./weather.js";
+import { SecretStoreManager, getSettings } from './lib/config.js';
+import { handleRequest as handleCugRequest } from './handler.js';
 
 addEventListener("fetch", (event) => event.respondWith(handleRequest(event)));
 
 async function handleRequest(event) {
   const req = event.request;
-  const url = new URL(req.url);
 
   let finalResponse;
 
   try {
-    // Route matching
-    if (url.pathname === "/" && req.method === "GET") {
-      finalResponse = new Response("Hello World from the edge!", { status: 200 });
-    } else if (url.pathname === "/hello-world" && req.method === "GET") {
-      finalResponse = new Response("Hello World from the edge!", { status: 200 });
-    } else if (url.pathname === "/weather" && req.method === "GET") {
-      finalResponse = await weatherHandler(req, event.client);
-    } else {
-      finalResponse = response.notFound();
-    }
+    finalResponse = await handleCugRequest(req, {
+      settings: getSettings(),
+      getSecret: (name) => SecretStoreManager.getSecret(name),
+      // CUG decisions need fresh origin headers, and Edge Delivery does not purge this inner cache
+      originFetchOptions: { cacheOverride: new CacheOverride("pass") },
+    });
   } catch (err) {
-    console.log(err);
+    console.log(err?.stack || err);
     finalResponse = response.error();
   }
 

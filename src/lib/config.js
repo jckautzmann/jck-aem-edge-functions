@@ -12,7 +12,35 @@ governing permissions and limitations under the License.
 
 /// <reference types="@fastly/js-compute" />
 
+import { ConfigStore } from 'fastly:config-store';
 import { SecretStore } from 'fastly:secret-store';
+
+const REQUIRED_SETTINGS = ['ORIGIN_HOST', 'OAUTH_CLIENT_ID', 'OAUTH_REDIRECT_URI'];
+
+const SETTING_DEFAULTS = {
+  OAUTH_SCOPE: 'openid,AdobeID,email,profile',
+  OAUTH_AUTHORIZE_URL: 'https://ims-na1.adobelogin.com/ims/authorize/v2',
+  OAUTH_TOKEN_URL: 'https://ims-na1.adobelogin.com/ims/token/v3',
+  OAUTH_LOGOUT_URL: 'https://ims-na1.adobelogin.com/ims/logout/v1',
+};
+
+/**
+ * Reads the CUG settings from the config store (declared under `configs` in edgeFunctions.yaml).
+ * The IMS endpoints and scope fall back to Adobe IMS defaults.
+ */
+export function getSettings() {
+  const store = new ConfigStore('config_default');
+  const settings = { ...SETTING_DEFAULTS };
+  [...REQUIRED_SETTINGS, ...Object.keys(SETTING_DEFAULTS)].forEach((key) => {
+    const value = store.get(key);
+    if (value) settings[key] = value;
+  });
+  const missing = REQUIRED_SETTINGS.filter((key) => !settings[key]);
+  if (missing.length > 0) {
+    throw new Error(`Missing config values: ${missing.join(', ')}`);
+  }
+  return settings;
+}
 
 export class SecretStoreManager {
   static instance = null;
